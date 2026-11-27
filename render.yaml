@@ -1,0 +1,35 @@
+# Render Blueprint: runs the FastAPI app. Database, auth and file storage are all Supabase.
+services:
+  - type: web
+    name: pep-po-approvals
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.10
+      - key: AUTH_BACKEND
+        value: supabase
+      - key: STORAGE_BACKEND
+        value: supabase
+      - key: SUPABASE_BUCKET
+        value: po-pdfs
+      - key: SEED_EMAIL_DOMAIN
+        value: example.com
+      - key: SESSION_HTTPS_ONLY
+        value: "true"
+      - key: SECRET_KEY
+        generateValue: true
+      # Filled in by you in the Render dashboard (never committed):
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_KEY
+        sync: false
+      - key: SEED_USER_PASSWORD
+        sync: false
