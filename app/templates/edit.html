@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Edit {{ po.po_number or "PO" }}{% endblock %}
+{% set bad = check.fields %}
+{% block content %}
+<h1>{{ "Fix and resubmit" if po.status == Status.REJECTED else "Review purchase order" }}
+  <span class="badge {{ po.status|lower }}">{{ po.status }}</span></h1>
+
+<p class="meta">
+  Read by: <strong>{{ "PDF text layer (automatic)" if po.extraction_method == "text_layer" else "Manual entry" }}</strong>
+  {% if po.pdf_key %} · <a href="/pos/{{ po.id }}/pdf" target="_blank" rel="noopener">Open original PDF</a>{% endif %}
+</p>
+{% if po.extraction_note %}<div class="flash {{ 'warning' if po.extraction_method == 'manual' else 'info' }}">{{ po.extraction_note }}</div>{% endif %}
+{% if po.status == Status.REJECTED %}
+  {% set last = po.history|selectattr("action", "equalto", "REJECTED")|list|last %}
+  {% if last %}<div class="flash error">Rejected by {{ last.actor.username }}: “{{ last.remark }}”</div>{% endif %}
+{% endif %}
+
+{% if check.issues %}
+<div class="issues">
+  <strong>Checks</strong>
+  <ul>{% for i in check.issues %}<li class="{{ 'block' if i.blocking else 'note' }}">{{ i.message }}</li>{% endfor %}</ul>
+</div>
+{% else %}
+<div class="flash success">All checks pass: totals add up.</div>
+{% endif %}
+
+<form method="post" action="/pos/{{ po.id }}/edit" id="po-form">
+  <div class="fields">
+    <label class="{{ 'bad' if 'po_number' in bad }}">PO number
+      <input name="po_number" value="{{ form.po_number }}" placeholder="e.g. PO-2026-001"></label>
+    <label class="{{ 'bad' if 'po_date' in bad }}">PO date (DD-MM-YYYY)
+      <input name="po_date" value="{{ form.po_date }}" placeholder="e.g. 15-11-2026"></label>
+    <label class="{{ 'bad' if 'vendor_name' in bad }}">Vendor
+      <input name="vendor_name" value="{{ form.vendor_name }}"></label>
+    <label class="{{ 'bad' if 'document_total' in bad }}">PO total (as printed)
+      <input name="document_total" value="{{ form.document_total }}" placeholder="e.g. 1,24,500.00" inputmode="decimal"></label>
+  </div>
+
+  <h2>Line items</h2>
+  <table class="grid edit" id="lines">
+    <thead><tr><th>#</th><th>SKU</th><th>Description</th><th class="num">Qty</th><th class="num">Unit price ₹</th><th class="num">Line total ₹</th><th></th></tr></thead>
+    <tbody>
+    {% for li in form.line_items %}{% set p = "line_items." ~ loop.index0 %}
+      <tr>
+        <td class="idx">{{ loop.index }}</td>
+        <td><input name="li_sku" value="{{ li.sku }}"></td>
+        <td class="{{ 'bad' if (p ~ '.description') in bad }}"><input name="li_description" value="{{ li.description }}"></td>
+        <td class="{{ 'bad' if (p ~ '.quantity') in bad }}"><input name="li_quantity" value="{{ li.quantity }}" inputmode="decimal"></td>
+        <td class="{{ 'bad' if (p ~ '.unit_price') in bad }}"><input name="li_unit_price" value="{{ li.unit_price }}" inputmode="decimal"></td>
+        <td class="{{ 'bad' if (p ~ '.line_total') in bad }}"><input name="li_line_total" value="{{ li.line_total }}" inputmode="decimal"></td>
+        <td><button type="button" class="link remove">Remove</button></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+    <tfoot>
+      <tr><td colspan="5" class="num">Lines add up to</td>
+          <td class="num {{ 'bad' if 'document_total' in bad and check.calculated_total is not none }}">{{ check.calculated_total|inr if check.calculated_total is not none else "—" }}</td><td></td></tr>
+    </tfoot>
+  </table>
+  <button type="button" id="add-line">+ Add line</button>
+
+  <div class="actions">
+    <button name="action" value="save">Save draft</button>
+    <button name="action" value="submit" class="primary">{{ "Resubmit for approval" if po.status == Status.REJECTED else "Submit for approval" }}</button>
+    <a href="/pos/{{ po.id }}">Cancel</a>
+  </div>
+</form>
+
+<template id="line-tpl">
+  <tr><td class="idx"></td><td><input name="li_sku"></td><td><input name="li_description"></td>
+  <td><input name="li_quantity" inputmode="decimal"></td><td><input name="li_unit_price" inputmode="decimal"></td>
+  <td><input name="li_line_total" inputmode="decimal"></td><td><button type="button" class="link remove">Remove</button></td></tr>
+</template>
+<script src="/static/po_form.js"></script>
+{% endblock %}

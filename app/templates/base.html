@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}PO Approvals{% endblock %} · PEP Brands</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/">PEP Brands · PO Approvals</a>
+  {% if user %}
+  <nav>
+    {% if user.is_creator %}<a href="/pos?view=mine">My POs</a><a href="/pos/new">+ New PO</a>{% endif %}
+    {% if user.is_approver %}<a href="/pos?view=queue">Awaiting my decision</a><a href="/pos?view=all">All visible</a>{% endif %}
+  </nav>
+  <form method="post" action="/logout" class="who">
+    <span>{{ user.display_name }} <small>({{ user.roles|join(" + ") }})</small></span>
+    <button class="link">Log out</button>
+  </form>
+  {% endif %}
+</header>
+<main>
+  {% for f in flashes %}<div class="flash {{ f.kind }}">{{ f.message }}</div>{% endfor %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

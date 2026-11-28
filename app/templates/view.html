@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}{{ po.po_number or "PO" }}{% endblock %}
+{% block content %}
+<h1>{{ po.po_number or "(no PO number yet)" }} <span class="badge {{ po.status|lower }}">{{ po.status }}</span></h1>
+
+<dl class="summary">
+  <dt>Vendor</dt><dd>{{ po.vendor_name or "—" }}</dd>
+  <dt>PO date</dt><dd>{{ po.po_date|ddmmyyyy or "—" }}</dd>
+  <dt>PO total</dt><dd>{{ po.document_total|inr or "—" }}</dd>
+  <dt>Lines add up to</dt><dd>{{ check.calculated_total|inr if check.calculated_total is not none else "Line items not checked" }}
+    {% if check.totals_match == true %}<span class="ok">✓ matches</span>{% elif check.totals_match == false %}<span class="bad-text">✗ does not match</span>{% endif %}</dd>
+  <dt>Created by</dt><dd>{{ po.creator.display_name }}</dd>
+  <dt>Read by</dt><dd>{{ "PDF text layer (automatic)" if po.extraction_method == "text_layer" else "Manual entry" }}</dd>
+  <dt>Original PDF</dt><dd>{% if po.pdf_key %}<a href="/pos/{{ po.id }}/pdf" target="_blank" rel="noopener">{{ po.pdf_filename }}</a>{% else %}none attached{% endif %}</dd>
+</dl>
+
+{% if check.issues %}
+<div class="issues"><strong>Checks</strong>
+  <ul>{% for i in check.issues %}<li class="{{ 'block' if i.blocking else 'note' }}">{{ i.message }}</li>{% endfor %}</ul></div>
+{% endif %}
+
+<h2>Line items</h2>
+{% if po.line_items %}
+<table class="grid">
+  <thead><tr><th>#</th><th>SKU</th><th>Description</th><th class="num">Qty</th><th class="num">Unit price</th><th class="num">Line total</th></tr></thead>
+  <tbody>{% for li in po.line_items %}
+    <tr><td>{{ loop.index }}</td><td>{{ li.sku or "" }}</td><td>{{ li.description or "" }}</td>
+      <td class="num">{{ li.quantity|qty }}</td><td class="num">{{ li.unit_price|inr }}</td><td class="num">{{ li.line_total|inr }}</td></tr>
+  {% endfor %}</tbody>
+</table>
+{% else %}<p class="muted">Line items not checked: this PO has no line items.</p>{% endif %}
+
+{# Buttons are shown only when the action is allowed, but the server re-checks every rule anyway. #}
+<div class="actions">
+  {% if po.creator_id == user.id and po.status in Status.EDITABLE %}
+    <a class="button primary" href="/pos/{{ po.id }}/edit">{{ "Fix and resubmit" if po.status == Status.REJECTED else "Edit / submit" }}</a>
+  {% endif %}
+  {% if user.is_approver and po.status == Status.SUBMITTED %}
+    {% if po.creator_id == user.id %}
+      <p class="muted">You created this PO, so another approver must decide it.</p>
+    {% else %}
+      <form method="post" action="/pos/{{ po.id }}/approve" class="inline">
+        <button class="primary" onclick="return confirm('Approve {{ po.po_number }} for {{ po.document_total|inr }}?')">Approve</button>
+      </form>
+      <form method="post" action="/pos/{{ po.id }}/reject" class="inline reject">
+        <input name="reason" placeholder="Reason for rejecting (required)" required>
+        <button class="danger">Reject</button>
+      </form>
+    {% endif %}
+  {% endif %}
+</div>
+
+<h2>Action history</h2>
+<table class="grid">
+  <thead><tr><th>When (server time)</th><th>Who</th><th>Action</th><th>Status</th><th>Remark</th></tr></thead>
+  <tbody>{% for h in po.history %}
+    <tr><td>{{ h.created_at|ist }}</td><td>{{ h.actor.username }}</td><td>{{ h.action }}</td>
+      <td>{{ (h.from_status or "—") ~ " → " ~ (h.to_status or "—") }}</td><td>{{ h.remark or "" }}</td></tr>
+  {% endfor %}</tbody>
+</table>
+{% endblock %}

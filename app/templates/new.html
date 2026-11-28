@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}New PO{% endblock %}
+{% block content %}
+<h1>New purchase order</h1>
+<section class="card">
+  <h2>Upload the PO PDF</h2>
+  <p class="muted">Digital PDFs are read automatically. Scans or PDFs with unreadable text open an empty form to fill in by hand. Max 5 MB.</p>
+  <form method="post" action="/pos/upload" enctype="multipart/form-data">
+    <input type="file" name="file" accept="application/pdf,.pdf" required>
+    <button class="primary">Upload and read</button>
+  </form>
+</section>
+<section class="card">
+  <h2>No PDF?</h2>
+  <form method="post" action="/pos/manual"><button>Enter a PO by hand</button></form>
+</section>
+{% endblock %}

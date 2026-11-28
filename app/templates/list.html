@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Purchase orders{% endblock %}
+{% block content %}
+<h1>{% if view == "queue" %}Awaiting my decision{% elif view == "mine" %}My purchase orders{% else %}All POs I can see{% endif %}</h1>
+{% if not pos %}
+  <p class="muted">Nothing here yet.{% if user.is_creator and view == "mine" %} <a href="/pos/new">Upload a PO PDF</a> to start.{% endif %}</p>
+{% else %}
+<table class="grid">
+  <thead><tr><th>PO number</th><th>Date</th><th>Vendor</th><th class="num">Total</th><th>Status</th><th>Created by</th><th>Updated</th></tr></thead>
+  <tbody>
+  {% for po in pos %}
+    <tr>
+      <td><a href="/pos/{{ po.id }}">{{ po.po_number or "(no number yet)" }}</a></td>
+      <td>{{ po.po_date|ddmmyyyy }}</td>
+      <td>{{ po.vendor_name or "" }}</td>
+      <td class="num">{{ po.document_total|inr }}</td>
+      <td><span class="badge {{ po.status|lower }}">{{ po.status }}</span></td>
+      <td>{{ po.creator.username }}</td>
+      <td>{{ po.updated_at|ist }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}
