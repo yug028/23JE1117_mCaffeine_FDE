@@ -7,8 +7,16 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 _tmp = tempfile.mkdtemp(prefix="po_test_")
+# Tests are fully offline: pin every setting so a developer's .env (real Supabase keys)
+# can never leak in. load_dotenv() does not override variables that are already set.
 os.environ.update({
     "DATABASE_URL": f"sqlite:///{_tmp}/test.db",
+    "AUTH_BACKEND": "local",
+    "SUPABASE_URL": "",
+    "SUPABASE_ANON_KEY": "",
+    "SUPABASE_SERVICE_KEY": "",
+    "SEED_EMAIL_DOMAIN": "example.com",
+    "SESSION_HTTPS_ONLY": "false",
     "STORAGE_BACKEND": "local",
     "LOCAL_STORAGE_DIR": f"{_tmp}/files",
     "SEED_USER_PASSWORD": "test-pass-123",

@@ -140,3 +140,28 @@ def test_seed_creates_supabase_users(_started, supa):
 def test_local_login_by_email(login, _started):
     r = TestClient(app).post("/api/login", json={"username": "approver1@example.com", "password": PASSWORD})
     assert r.status_code == 200
+
+
+# ---------- key handling (the "Invalid Compact JWS" failure) ----------
+
+def test_headers_for_legacy_and_new_keys():
+    legacy = "eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.sig"
+    assert config.supabase_headers(legacy) == {"apikey": legacy, "Authorization": f"Bearer {legacy}"}
+    # new sb_secret_ keys are not JWTs: never sent as a Bearer token
+    assert config.supabase_headers("sb_secret_abc123") == {"apikey": "sb_secret_abc123"}
+
+
+def test_describe_key_never_reveals_the_key():
+    assert config.describe_key("") == "missing"
+    assert config.describe_key("eyJa.b.c").startswith("legacy JWT key")
+    assert "MALFORMED" in config.describe_key("eyJabc.def")          # cut-off paste
+    assert "WHITESPACE" in config.describe_key("eyJa.b.c \n")
+    assert "UNRECOGNISED" in config.describe_key("hello")
+    assert "secretvalue" not in config.describe_key("sb_secret_secretvalue")
+
+
+def test_quoted_env_values_are_unwrapped(monkeypatch):
+    monkeypatch.setenv("X_TEST_KEY", '"eyJa.b.c"')
+    assert config._env("X_TEST_KEY") == "eyJa.b.c"
+    monkeypatch.setenv("X_TEST_KEY", "  'https://x.supabase.co'  ")
+    assert config._env("X_TEST_KEY") == "https://x.supabase.co"

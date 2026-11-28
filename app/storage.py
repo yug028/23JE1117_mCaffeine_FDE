@@ -25,10 +25,7 @@ class SupabaseStorage:
         if not (config.SUPABASE_URL and config.SUPABASE_SERVICE_KEY):
             raise RuntimeError("SUPABASE_URL and SUPABASE_SERVICE_KEY must be set for STORAGE_BACKEND=supabase")
         self.base = f"{config.SUPABASE_URL}/storage/v1"
-        self.headers = {
-            "Authorization": f"Bearer {config.SUPABASE_SERVICE_KEY}",
-            "apikey": config.SUPABASE_SERVICE_KEY,
-        }
+        self.headers = config.supabase_headers(config.SUPABASE_SERVICE_KEY)
 
     def put(self, key: str, data: bytes) -> None:
         url = f"{self.base}/object/{config.SUPABASE_BUCKET}/{key}"

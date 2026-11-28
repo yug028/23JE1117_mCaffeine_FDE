@@ -47,7 +47,7 @@ def sign_in(email: str, password: str) -> str | None:
 
 
 def _admin_headers() -> dict:
-    return {"apikey": config.SUPABASE_SERVICE_KEY, "Authorization": f"Bearer {config.SUPABASE_SERVICE_KEY}"}
+    return config.supabase_headers(config.SUPABASE_SERVICE_KEY)
 
 
 def _find_user_id(email: str) -> str | None:

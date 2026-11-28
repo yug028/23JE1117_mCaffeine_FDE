@@ -114,6 +114,14 @@ def _config_warnings() -> None:
     for name in sorted(set(needed)):
         if not getattr(config, name):
             log.error("config: %s is not set", name)
+    # Log the *shape* of each key (type + length), never the key, so a wrong paste is obvious.
+    for name in ("SUPABASE_ANON_KEY", "SUPABASE_SERVICE_KEY"):
+        if name in needed:
+            shape = config.describe_key(getattr(config, name))
+            log.log(logging.ERROR if any(w in shape for w in ("MALFORMED", "UNRECOGNISED", "WHITESPACE"))
+                    else logging.INFO, "config: %s = %s", name, shape)
+    if config.STORAGE_BACKEND == "supabase" and config.SUPABASE_SERVICE_KEY.startswith(("sb_publishable_",)):
+        log.error("config: SUPABASE_SERVICE_KEY is a *publishable* key; it must be the secret/service_role key")
 
 
 def startup():
