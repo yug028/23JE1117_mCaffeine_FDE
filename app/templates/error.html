@@ -1,9 +1,15 @@
 {% extends "base.html" %}
+{% from "_ui.html" import icon %}
 {% block title %}Error{% endblock %}
-{% block content %}
-<section class="card narrow">
-  <h1>{% if code == 404 %}Not found{% elif code == 403 %}Not allowed{% elif code >= 500 %}Something went wrong{% else %}Can't do that{% endif %}</h1>
-  <p>{{ message }}</p>
-  <p><a href="/pos">Back to purchase orders</a></p>
-</section>
-{% endblock %}
+{% macro body() %}
+<div class="error-wrap">
+  <div>
+    <div class="error-code">{{ code }}</div>
+    <h1 style="margin-top:10px">{% if code == 404 %}Not found{% elif code == 403 %}Not allowed{% elif code >= 500 %}Something went wrong{% else %}Can't do that{% endif %}</h1>
+    <p class="muted" style="max-width:460px;margin:10px auto 22px">{{ message }}</p>
+    <a class="btn btn-primary" href="/pos">{{ icon("arrow-left", "sm") }} Back to purchase orders</a>
+  </div>
+</div>
+{% endmacro %}
+{% block content %}{{ body() }}{% endblock %}
+{% block public %}<main class="content" style="margin:0 auto">{{ body() }}</main>{% endblock %}

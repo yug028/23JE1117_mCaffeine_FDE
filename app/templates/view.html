@@ -1,61 +1,145 @@
 {% extends "base.html" %}
+{% from "_ui.html" import icon, avatar, pill, method_tag %}
 {% block title %}{{ po.po_number or "PO" }}{% endblock %}
 {% block content %}
-<h1>{{ po.po_number or "(no PO number yet)" }} <span class="badge {{ po.status|lower }}">{{ po.status }}</span></h1>
+{% set is_owner = po.creator_id == user.id %}
+{% set can_edit = is_owner and po.status in Status.EDITABLE %}
+{% set can_decide = user.is_approver and po.status == Status.SUBMITTED and not is_owner %}
 
-<dl class="summary">
-  <dt>Vendor</dt><dd>{{ po.vendor_name or "—" }}</dd>
-  <dt>PO date</dt><dd>{{ po.po_date|ddmmyyyy or "—" }}</dd>
-  <dt>PO total</dt><dd>{{ po.document_total|inr or "—" }}</dd>
-  <dt>Lines add up to</dt><dd>{{ check.calculated_total|inr if check.calculated_total is not none else "Line items not checked" }}
-    {% if check.totals_match == true %}<span class="ok">✓ matches</span>{% elif check.totals_match == false %}<span class="bad-text">✗ does not match</span>{% endif %}</dd>
-  <dt>Created by</dt><dd>{{ po.creator.display_name }}</dd>
-  <dt>Read by</dt><dd>{{ "PDF text layer (automatic)" if po.extraction_method == "text_layer" else "Manual entry" }}</dd>
-  <dt>Original PDF</dt><dd>{% if po.pdf_key %}<a href="/pos/{{ po.id }}/pdf" target="_blank" rel="noopener">{{ po.pdf_filename }}</a>{% else %}none attached{% endif %}</dd>
-</dl>
-
-{% if check.issues %}
-<div class="issues"><strong>Checks</strong>
-  <ul>{% for i in check.issues %}<li class="{{ 'block' if i.blocking else 'note' }}">{{ i.message }}</li>{% endfor %}</ul></div>
-{% endif %}
-
-<h2>Line items</h2>
-{% if po.line_items %}
-<table class="grid">
-  <thead><tr><th>#</th><th>SKU</th><th>Description</th><th class="num">Qty</th><th class="num">Unit price</th><th class="num">Line total</th></tr></thead>
-  <tbody>{% for li in po.line_items %}
-    <tr><td>{{ loop.index }}</td><td>{{ li.sku or "" }}</td><td>{{ li.description or "" }}</td>
-      <td class="num">{{ li.quantity|qty }}</td><td class="num">{{ li.unit_price|inr }}</td><td class="num">{{ li.line_total|inr }}</td></tr>
-  {% endfor %}</tbody>
-</table>
-{% else %}<p class="muted">Line items not checked: this PO has no line items.</p>{% endif %}
-
-{# Buttons are shown only when the action is allowed, but the server re-checks every rule anyway. #}
-<div class="actions">
-  {% if po.creator_id == user.id and po.status in Status.EDITABLE %}
-    <a class="button primary" href="/pos/{{ po.id }}/edit">{{ "Fix and resubmit" if po.status == Status.REJECTED else "Edit / submit" }}</a>
-  {% endif %}
-  {% if user.is_approver and po.status == Status.SUBMITTED %}
-    {% if po.creator_id == user.id %}
-      <p class="muted">You created this PO, so another approver must decide it.</p>
-    {% else %}
-      <form method="post" action="/pos/{{ po.id }}/approve" class="inline">
-        <button class="primary" onclick="return confirm('Approve {{ po.po_number }} for {{ po.document_total|inr }}?')">Approve</button>
-      </form>
-      <form method="post" action="/pos/{{ po.id }}/reject" class="inline reject">
-        <input name="reason" placeholder="Reason for rejecting (required)" required>
-        <button class="danger">Reject</button>
-      </form>
-    {% endif %}
+<div class="page-head">
+  <div>
+    <a class="crumb" href="{{ '/pos?view=queue' if can_decide else ('/pos?view=mine' if is_owner else '/pos?view=all') }}">{{ icon("arrow-left", "sm") }} Purchase orders</a>
+    <div class="title-row">
+      <h1 style="font-family:var(--mono);letter-spacing:-.01em">{{ po.po_number or "No PO number yet" }}</h1>
+      {{ pill(po.status) }} {{ method_tag(po.extraction_method) }}
+    </div>
+    <p>{{ po.vendor_name or "Vendor not set" }} · raised by {{ po.creator.display_name }}</p>
+  </div>
+  {% if can_edit %}
+    <a class="btn btn-primary" href="/pos/{{ po.id }}/edit">{{ icon("edit", "sm") }} {{ "Fix and resubmit" if po.status == Status.REJECTED else "Review and submit" }}</a>
   {% endif %}
 </div>
 
-<h2>Action history</h2>
-<table class="grid">
-  <thead><tr><th>When (server time)</th><th>Who</th><th>Action</th><th>Status</th><th>Remark</th></tr></thead>
-  <tbody>{% for h in po.history %}
-    <tr><td>{{ h.created_at|ist }}</td><td>{{ h.actor.username }}</td><td>{{ h.action }}</td>
-      <td>{{ (h.from_status or "—") ~ " → " ~ (h.to_status or "—") }}</td><td>{{ h.remark or "" }}</td></tr>
-  {% endfor %}</tbody>
-</table>
+{# ---- where is this PO in the process? ---- #}
+{% set s = po.status %}
+<div class="card" style="margin-bottom:18px">
+  <div class="stepper">
+    <div class="step done"><span class="dot">{{ icon("check", "sm") }}</span>Draft</div>
+    <div class="bar {{ 'done' if s != 'DRAFT' }}"></div>
+    <div class="step {{ 'current' if s == 'DRAFT' else 'done' }}"><span class="dot">{% if s == 'DRAFT' %}2{% else %}{{ icon("check", "sm") }}{% endif %}</span>Submitted</div>
+    <div class="bar {{ 'done' if s in ('APPROVED', 'REJECTED') }}"></div>
+    {% if s == "REJECTED" %}
+      <div class="step failed"><span class="dot">{{ icon("x", "sm") }}</span>Rejected · waiting for fixes</div>
+    {% else %}
+      <div class="step {{ 'done' if s == 'APPROVED' else ('current' if s == 'SUBMITTED') }}"><span class="dot">{% if s == 'APPROVED' %}{{ icon("check", "sm") }}{% else %}3{% endif %}</span>{{ "Approved" if s == "APPROVED" else "Finance decision" }}</div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="kpis">
+  <div class="card kpi"><div class="kpi-label">PO total</div><div class="kpi-value">{{ po.document_total|inr or "—" }}</div>
+    <div class="kpi-sub mut">as printed on the PO</div></div>
+  <div class="card kpi"><div class="kpi-label">Lines add up to</div>
+    <div class="kpi-value">{{ check.calculated_total|inr if check.calculated_total is not none else "—" }}</div>
+    {% if check.totals_match == true %}<div class="kpi-sub ok">{{ icon("check-circle", "sm") }} Matches the PO total</div>
+    {% elif check.totals_match == false %}<div class="kpi-sub bad">{{ icon("x-circle", "sm") }} Does not match</div>
+    {% else %}<div class="kpi-sub mut">Line items not checked</div>{% endif %}</div>
+  <div class="card kpi"><div class="kpi-label">PO date</div><div class="kpi-value">{{ po.po_date|ddmmyyyy or "—" }}</div>
+    <div class="kpi-sub mut">DD-MM-YYYY</div></div>
+  <div class="card kpi"><div class="kpi-label">Line items</div><div class="kpi-value">{{ po.line_items|length }}</div>
+    <div class="kpi-sub mut">{{ "item" if po.line_items|length == 1 else "items" }} on this PO</div></div>
+</div>
+
+{% if check.issues and po.status in Status.EDITABLE %}
+<div class="alert warning">{{ icon("alert") }}
+  <div class="alert-body"><strong>Checks to fix before submitting</strong>
+    {% for i in check.issues %}{{ i.message }}{% if not loop.last %}<br>{% endif %}{% endfor %}</div>
+</div>
+{% endif %}
+
+<div class="grid-2">
+  <div class="stack">
+    <section class="card">
+      <div class="card-head"><div><h2>Line items</h2><p>What is being bought, and at what price.</p></div></div>
+      {% if po.line_items %}
+      <div class="table-wrap">
+        <table class="t">
+          <thead><tr><th>#</th><th>SKU</th><th>Description</th><th class="num">Qty</th><th class="num">Unit price</th><th class="num">Line total</th></tr></thead>
+          <tbody>{% for li in po.line_items %}
+            <tr><td class="muted">{{ loop.index }}</td><td class="mono">{{ li.sku or "" }}</td><td>{{ li.description or "" }}</td>
+              <td class="num">{{ li.quantity|qty }}</td><td class="num">{{ li.unit_price|inr }}</td><td class="num"><strong>{{ li.line_total|inr }}</strong></td></tr>
+          {% endfor %}</tbody>
+          <tfoot><tr><td colspan="5" class="num">Total</td><td class="num">{{ check.calculated_total|inr if check.calculated_total is not none else "—" }}</td></tr></tfoot>
+        </table>
+      </div>
+      {% else %}
+      <div class="empty" style="padding:32px"><p style="margin:0">Line items not checked: this PO has no line items.</p></div>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <div class="card-head"><div><h2>Activity</h2><p>Every action, with who did it and when (server time, IST). This history can't be edited.</p></div></div>
+      <ol class="timeline">
+        {% set labels = {"CREATED": "created this PO", "SUBMITTED": "submitted for approval", "RESUBMITTED": "fixed and resubmitted",
+                         "APPROVED": "approved", "REJECTED": "rejected"} %}
+        {% set icons = {"CREATED": "file", "SUBMITTED": "send", "RESUBMITTED": "send", "APPROVED": "check", "REJECTED": "x"} %}
+        {% for h in po.history|reverse %}
+        <li>
+          <span class="tl-dot {{ h.action }}">{{ icon(icons.get(h.action, "info")) }}</span>
+          <div class="tl-title">{{ h.actor.display_name }} {{ labels.get(h.action, h.action|lower) }}</div>
+          <div class="tl-meta">{{ h.created_at|ist }} · {{ h.from_status or "new" }} → {{ h.to_status }}</div>
+          {% if h.remark %}<div class="tl-remark">{% if h.action == "REJECTED" %}<strong>Reason:</strong> {% endif %}{{ h.remark }}</div>{% endif %}
+        </li>
+        {% endfor %}
+      </ol>
+    </section>
+  </div>
+
+  <aside class="stack sticky">
+    {% if user.is_approver and po.status == Status.SUBMITTED %}
+    <section class="card">
+      <div class="card-head"><div><h2>Finance decision</h2><p>Approving commits the company to pay this PO.</p></div></div>
+      {% if is_owner %}
+        <div class="notice">{{ icon("shield", "sm") }}<span>You raised this PO, so <strong>another approver</strong> must decide it. Nobody can approve their own PO.</span></div>
+      {% else %}
+      <div class="decide">
+        <form method="post" action="/pos/{{ po.id }}/approve" data-loading
+              data-confirm="Approve {{ po.po_number }} for {{ po.document_total|inr }}? This is final.">
+          <button class="btn btn-success btn-block"><span class="spinner"></span>{{ icon("check-circle", "sm") }} Approve {{ po.document_total|inr }}</button>
+        </form>
+        <div class="or">or</div>
+        <form method="post" action="/pos/{{ po.id }}/reject" data-loading>
+          <label class="field"><span>Reason for rejecting <span class="hint">(required, the creator sees this)</span></span>
+            <textarea name="reason" required placeholder="e.g. Rate for HY-118 doesn't match the contract (₹230)"></textarea></label>
+          <button class="btn btn-danger btn-block" style="margin-top:10px"><span class="spinner"></span>{{ icon("x-circle", "sm") }} Reject and send back</button>
+        </form>
+      </div>
+      {% endif %}
+    </section>
+    {% elif po.status == Status.APPROVED %}
+    <div class="alert success" style="margin:0">{{ icon("check-circle") }}<div class="alert-body"><strong>Approved</strong>This PO is final and cleared for payment.</div></div>
+    {% elif po.status == Status.SUBMITTED and is_owner %}
+    <div class="alert info" style="margin:0">{{ icon("clock") }}<div class="alert-body"><strong>Waiting for Finance</strong>The PO is locked while an approver reviews it.</div></div>
+    {% endif %}
+
+    <section class="card">
+      <div class="card-head"><div><h2>Details</h2></div></div>
+      <dl class="details">
+        <div><dt>Vendor</dt><dd>{{ po.vendor_name or "—" }}</dd></div>
+        <div><dt>Raised by</dt><dd><span class="who">{{ avatar(po.creator, "sm") }} {{ po.creator.display_name }}</span></dd></div>
+        <div><dt>Read by</dt><dd>{{ "PDF text layer" if po.extraction_method == "text_layer" else "Manual entry" }}</dd></div>
+        <div><dt>Created</dt><dd>{{ po.created_at|ist }}</dd></div>
+        <div><dt>Last updated</dt><dd>{{ po.updated_at|ist }}</dd></div>
+      </dl>
+    </section>
+
+    {% if po.pdf_key %}
+    <section class="card">
+      <div class="card-head"><div><h2>Original PDF</h2><p>{{ po.pdf_filename }}</p></div>
+        <a class="btn btn-sm btn-ghost" href="/pos/{{ po.id }}/pdf" target="_blank" rel="noopener">{{ icon("external", "sm") }} Open</a></div>
+      <iframe class="pdf-frame" src="/pos/{{ po.id }}/pdf#toolbar=0&view=FitH" title="Original PO PDF" loading="lazy"></iframe>
+    </section>
+    {% endif %}
+  </aside>
+</div>
 {% endblock %}

@@ -1,12 +1,51 @@
 {% extends "base.html" %}
-{% block title %}Log in{% endblock %}
-{% block content %}
-<section class="card narrow">
-  <h1>Log in</h1>
-  <form method="post" action="/login">
-    <label>Username or email <input name="username" autocomplete="username" required autofocus></label>
-    <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
-    <button class="primary">Log in</button>
-  </form>
-</section>
+{% from "_ui.html" import icon %}
+{% block title %}Sign in{% endblock %}
+{% block public %}
+<div class="auth-page">
+  <section class="auth-hero">
+    <a class="brand" href="/login">
+      <span class="brand-mark">PO</span>
+      <span class="brand-name">PEP Brands<small style="color:#a5b4fc">Purchase order approvals</small></span>
+    </a>
+    <div>
+      <h1>Purchase orders, read and approved properly.</h1>
+      <p class="lead">Upload the PO PDF, let the tool read and check it, and send it to Finance. No retyping, no WhatsApp screenshots.</p>
+      <div class="feature">
+        <span class="feature-icon">{{ icon("scan") }}</span>
+        <div><strong>Reads digital PDFs in seconds</strong><span>PO number, vendor, line items and totals filled in for you.</span></div>
+      </div>
+      <div class="feature">
+        <span class="feature-icon">{{ icon("check-circle") }}</span>
+        <div><strong>Catches mistakes before they cost money</strong><span>Line maths, PO totals and duplicate PO numbers are checked on the server.</span></div>
+      </div>
+      <div class="feature">
+        <span class="feature-icon">{{ icon("shield") }}</span>
+        <div><strong>Nobody approves their own PO</strong><span>Every decision is recorded with who, when and why.</span></div>
+      </div>
+    </div>
+    <div class="auth-foot">mCaffeine · HYPHEN · Enterprise Engineering</div>
+  </section>
+
+  <section class="auth-form">
+    <div class="auth-box">
+      <h2>Welcome back</h2>
+      <p>Sign in to continue to PO Approvals.</p>
+      {% for f in flashes %}
+      <div class="alert {{ f.kind }}">{{ icon("x-circle") }}<div class="alert-body">{{ f.message }}</div></div>
+      {% endfor %}
+      <form method="post" action="/login" data-loading>
+        <label class="field"><span>Username or email</span>
+          <input name="username" autocomplete="username" placeholder="e.g. creator1" required autofocus></label>
+        <label class="field"><span>Password</span>
+          <span class="input-group">
+            <input name="password" id="password" type="password" autocomplete="current-password" placeholder="Your password" required>
+            <button type="button" class="peek" data-peek="password" aria-label="Show password">{{ icon("eye", "sm") }}</button>
+          </span></label>
+        <button class="btn btn-primary btn-block"><span class="spinner"></span>Sign in</button>
+      </form>
+      <div class="demo-hint">Test accounts: <code>creator1</code>, <code>creator2</code>, <code>approver1</code>, <code>lead1</code>. The password is in the README.</div>
+    </div>
+  </section>
+</div>
 {% endblock %}

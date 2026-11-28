@@ -70,9 +70,10 @@ async def http_error(request: Request, exc: HTTPException):
         return JSONResponse({"error": exc.detail}, status_code=exc.status_code)
     if exc.status_code == 401:
         return RedirectResponse("/login", status_code=303)
-    from .routes_web import render
+    from .routes_web import render, session_user
     message = exc.detail["message"] if isinstance(exc.detail, dict) else exc.detail
-    return render(request, "error.html", None, status_code=exc.status_code, code=exc.status_code, message=message)
+    return render(request, "error.html", session_user(request), status_code=exc.status_code,
+                  code=exc.status_code, message=message)
 
 
 @app.exception_handler(RequestValidationError)
@@ -89,7 +90,12 @@ async def unhandled(request: Request, exc: Exception):
     if _wants_json(request):
         return JSONResponse({"error": msg}, status_code=500)
     from .routes_web import render
-    return render(request, "error.html", None, status_code=500, code=500, message=msg)
+    try:
+        from .routes_web import session_user
+        user = session_user(request)
+    except Exception:  # the database itself may be the problem
+        user = None
+    return render(request, "error.html", user, status_code=500, code=500, message=msg)
 
 
 @app.get("/health")

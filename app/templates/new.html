@@ -1,17 +1,62 @@
 {% extends "base.html" %}
-{% block title %}New PO{% endblock %}
+{% from "_ui.html" import icon %}
+{% block title %}New purchase order{% endblock %}
 {% block content %}
-<h1>New purchase order</h1>
-<section class="card">
-  <h2>Upload the PO PDF</h2>
-  <p class="muted">Digital PDFs are read automatically. Scans or PDFs with unreadable text open an empty form to fill in by hand. Max 5 MB.</p>
-  <form method="post" action="/pos/upload" enctype="multipart/form-data">
-    <input type="file" name="file" accept="application/pdf,.pdf" required>
-    <button class="primary">Upload and read</button>
-  </form>
-</section>
-<section class="card">
-  <h2>No PDF?</h2>
-  <form method="post" action="/pos/manual"><button>Enter a PO by hand</button></form>
-</section>
+<div class="page-head">
+  <div>
+    <a class="crumb" href="/pos?view=mine">{{ icon("arrow-left", "sm") }} My purchase orders</a>
+    <h1>New purchase order</h1>
+    <p>Upload the PO exactly as the vendor sent it. We read it, check the numbers, and you review before sending it to Finance.</p>
+  </div>
+</div>
+
+<div class="steps">
+  <div class="card"><b>1</b> Upload the PDF</div>
+  <div class="card"><b>2</b> Review what we read</div>
+  <div class="card"><b>3</b> Fix anything flagged</div>
+  <div class="card"><b>4</b> Submit to Finance</div>
+</div>
+
+<div class="grid-2">
+  <div class="stack">
+    <form class="card card-pad" method="post" action="/pos/upload" enctype="multipart/form-data" id="upload-form" data-loading>
+      <label class="drop" id="drop">
+        <input type="file" name="file" id="file" accept="application/pdf,.pdf" required>
+        <div class="drop-icon">{{ icon("upload", "lg") }}</div>
+        <div class="drop-title">Drag &amp; drop the PO PDF here</div>
+        <div class="drop-sub">or <span style="color:var(--brand-text);font-weight:600">browse your files</span> · PDF only · up to 5 MB</div>
+      </label>
+      <div class="file-chosen" id="chosen">
+        <span class="file-badge">PDF</span>
+        <div class="file-meta"><strong id="chosen-name"></strong><span class="muted small" id="chosen-size"></span></div>
+        <button type="button" class="link-btn" id="chosen-clear" aria-label="Remove file">{{ icon("x", "sm") }}</button>
+      </div>
+      <p class="field-error" id="file-error" hidden></p>
+      <div class="upload-actions">
+        <button class="btn btn-primary" id="upload-btn" disabled><span class="spinner"></span>{{ icon("scan", "sm") }} <span data-label>Upload and read</span></button>
+      </div>
+    </form>
+
+    <div class="card">
+      <div class="card-head">
+        <div><h2>No PDF to upload?</h2><p>Start an empty draft and type the details in yourself.</p></div>
+        <form method="post" action="/pos/manual"><button class="btn">{{ icon("keyboard", "sm") }} Enter by hand</button></form>
+      </div>
+    </div>
+  </div>
+
+  <aside class="card sticky">
+    <div class="card-head"><div><h2>What we check for you</h2><p>Every check runs again on the server when you submit.</p></div></div>
+    <ul class="checklist">
+      <li>{{ icon("check-circle", "sm") }}<span>PO number, date, vendor and total are filled in</span></li>
+      <li>{{ icon("check-circle", "sm") }}<span>Quantity × unit price = line total, for every line</span></li>
+      <li>{{ icon("check-circle", "sm") }}<span>Line totals add up to the printed PO total (within ₹1)</span></li>
+      <li>{{ icon("check-circle", "sm") }}<span>The PO number hasn't been entered before</span></li>
+      <li>{{ icon("check-circle", "sm") }}<span>Amounts like ₹1,24,500 · Rs. 124500 · INR 1,24,500 all read the same</span></li>
+    </ul>
+    <div class="notice" style="border-top:1px solid var(--border)">
+      {{ icon("info", "sm") }}<span><strong>Scanned PO?</strong> If a PDF is a photo or scan, we'll tell you it can't be read automatically and open an empty form instead of guessing.</span>
+    </div>
+  </aside>
+</div>
 {% endblock %}

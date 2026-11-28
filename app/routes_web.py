@@ -3,10 +3,11 @@ hiding a button in a template is a convenience, never the protection."""
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from . import checks, config, permissions, services
-from .db import get_db
+from .db import SessionLocal, get_db
 from .models import PurchaseOrder, Status, User
 from .parsing import format_date, format_inr, format_qty
 from .security import authenticate, optional_user, require_user
@@ -33,10 +34,32 @@ def flash(request: Request, message: str, kind: str = "info") -> None:
     request.session.setdefault("flash", []).append({"kind": kind, "message": message})
 
 
+def _queue_count(user: User) -> int:
+    """Number of POs waiting for this approver (sidebar badge). Same rule as the queue view."""
+    with SessionLocal() as db:
+        return db.scalar(
+            select(func.count()).select_from(PurchaseOrder)
+            .where(PurchaseOrder.status == Status.SUBMITTED, PurchaseOrder.creator_id != user.id)
+        ) or 0
+
+
+def session_user(request: Request) -> User | None:
+    """The logged-in user for pages rendered outside a route (error handlers)."""
+    if "session" not in request.scope or request.session.get("uid") is None:
+        return None
+    with SessionLocal() as db:
+        return db.get(User, request.session["uid"])
+
+
 def render(request: Request, name: str, user: User | None, status_code: int = 200, **ctx):
     msgs = request.session.pop("flash", []) if "session" in request.scope else []
-    return templates.TemplateResponse(request, name, {"user": user, "flashes": msgs, "Status": Status, **ctx},
-                                      status_code=status_code)
+    try:
+        nav_queue = _queue_count(user) if user is not None and user.is_approver else 0
+    except Exception:  # never let the sidebar badge break a page (e.g. the error page during a DB outage)
+        nav_queue = 0
+    return templates.TemplateResponse(
+        request, name, {"user": user, "flashes": msgs, "Status": Status, "nav_queue": nav_queue, **ctx},
+        status_code=status_code)
 
 
 def _detail(e: HTTPException) -> str:
@@ -77,18 +100,31 @@ def logout(request: Request):
 
 # ---------- list / create ----------
 
+STATUSES = [Status.DRAFT, Status.SUBMITTED, Status.APPROVED, Status.REJECTED]
+
+
 @router.get("/pos")
-def list_page(request: Request, view: str | None = None, user: User = Depends(require_user),
-              db: Session = Depends(get_db)):
-    q = permissions.visible_pos_query(user)
+def list_page(request: Request, view: str | None = None, status: str | None = None, q: str | None = None,
+              user: User = Depends(require_user), db: Session = Depends(get_db)):
+    query = permissions.visible_pos_query(user)  # the permission rule always comes first
     if view is None:
         view = "queue" if (user.is_approver and not user.is_creator) else "mine"
     if view == "queue" and user.is_approver:
-        q = q.where(PurchaseOrder.status == Status.SUBMITTED, PurchaseOrder.creator_id != user.id)
-    elif view == "mine":
-        q = q.where(PurchaseOrder.creator_id == user.id)
-    pos = db.scalars(q.order_by(PurchaseOrder.updated_at.desc())).all()
-    return render(request, "list.html", user, pos=pos, view=view)
+        query = query.where(PurchaseOrder.status == Status.SUBMITTED, PurchaseOrder.creator_id != user.id)
+    elif view == "mine" or not user.is_approver:
+        view = "mine"
+        query = query.where(PurchaseOrder.creator_id == user.id)
+    in_view = db.scalars(query.order_by(PurchaseOrder.updated_at.desc())).all()
+
+    counts = {s: sum(1 for p in in_view if p.status == s) for s in STATUSES}
+    amounts = {s: sum((p.document_total or 0) for p in in_view if p.status == s) for s in STATUSES}
+    status = (status or "").upper()
+    pos = [p for p in in_view if not status or p.status == status]
+    term = (q or "").strip().lower()
+    if term:
+        pos = [p for p in pos if term in (p.po_number or "").lower() or term in (p.vendor_name or "").lower()]
+    return render(request, "list.html", user, pos=pos, view=view, counts=counts, amounts=amounts,
+                  total=len(in_view), status=status, q=q or "", statuses=STATUSES)
 
 
 @router.get("/pos/new")

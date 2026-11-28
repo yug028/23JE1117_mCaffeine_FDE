@@ -1,25 +1,98 @@
 {% extends "base.html" %}
+{% from "_ui.html" import icon, avatar, pill %}
 {% block title %}Purchase orders{% endblock %}
 {% block content %}
-<h1>{% if view == "queue" %}Awaiting my decision{% elif view == "mine" %}My purchase orders{% else %}All POs I can see{% endif %}</h1>
-{% if not pos %}
-  <p class="muted">Nothing here yet.{% if user.is_creator and view == "mine" %} <a href="/pos/new">Upload a PO PDF</a> to start.{% endif %}</p>
-{% else %}
-<table class="grid">
-  <thead><tr><th>PO number</th><th>Date</th><th>Vendor</th><th class="num">Total</th><th>Status</th><th>Created by</th><th>Updated</th></tr></thead>
-  <tbody>
-  {% for po in pos %}
-    <tr>
-      <td><a href="/pos/{{ po.id }}">{{ po.po_number or "(no number yet)" }}</a></td>
-      <td>{{ po.po_date|ddmmyyyy }}</td>
-      <td>{{ po.vendor_name or "" }}</td>
-      <td class="num">{{ po.document_total|inr }}</td>
-      <td><span class="badge {{ po.status|lower }}">{{ po.status }}</span></td>
-      <td>{{ po.creator.username }}</td>
-      <td>{{ po.updated_at|ist }}</td>
-    </tr>
+{% set titles = {
+  "mine": ("My purchase orders", "POs you raised. Drafts and rejected POs can still be edited."),
+  "queue": ("Awaiting your decision", "Submitted POs from other people that need Finance approval."),
+  "all": ("All purchase orders", "Every submitted, approved and rejected PO, for audit."),
+} %}
+<div class="page-head">
+  <div>
+    <h1>{{ titles[view][0] }}</h1>
+    <p>{{ titles[view][1] }}</p>
+  </div>
+  {% if user.is_creator %}<a class="btn btn-primary" href="/pos/new">{{ icon("plus", "sm") }} New purchase order</a>{% endif %}
+</div>
+
+<div class="stats">
+  <div class="card stat">
+    <span class="stat-icon all">{{ icon("layers") }}</span>
+    <div><div class="stat-value">{{ total }}</div><div class="stat-label">Total in this view</div></div>
+  </div>
+  {% for s, ic in [("DRAFT", "edit"), ("SUBMITTED", "clock"), ("APPROVED", "check-circle"), ("REJECTED", "x-circle")] %}
+  <a class="card stat" href="/pos?view={{ view }}&status={{ s }}" style="color:inherit;text-decoration:none">
+    <span class="stat-icon {{ s|lower }}">{{ icon(ic) }}</span>
+    <div>
+      <div class="stat-value">{{ counts[s] }}</div>
+      <div class="stat-label">{{ s|title }}</div>
+      {% if amounts[s] %}<div class="stat-sub">{{ amounts[s]|inr }}</div>{% endif %}
+    </div>
+  </a>
   {% endfor %}
-  </tbody>
-</table>
-{% endif %}
+</div>
+
+<div class="card">
+  <div class="toolbar">
+    <div class="chips">
+      <a class="chip {{ 'on' if not status }}" href="/pos?view={{ view }}{{ '&q=' ~ q if q }}">All <span class="n">{{ total }}</span></a>
+      {% for s in statuses %}
+        {% if counts[s] or status == s %}
+        <a class="chip {{ 'on' if status == s }}" href="/pos?view={{ view }}&status={{ s }}{{ '&q=' ~ q if q }}">{{ s|title }} <span class="n">{{ counts[s] }}</span></a>
+        {% endif %}
+      {% endfor %}
+    </div>
+    <form class="search" method="get" action="/pos">
+      <input type="hidden" name="view" value="{{ view }}">
+      {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+      {{ icon("search", "sm") }}
+      <input name="q" value="{{ q }}" placeholder="Search PO number or vendor" aria-label="Search">
+    </form>
+  </div>
+
+  {% if not pos %}
+  <div class="empty">
+    <div class="empty-icon">{{ icon("inbox", "lg") }}</div>
+    {% if q or status %}
+      <h2>No matching purchase orders</h2>
+      <p>Try a different filter or search term.</p>
+      <a class="btn" href="/pos?view={{ view }}">Clear filters</a>
+    {% elif view == "queue" %}
+      <h2>You're all caught up</h2>
+      <p>No purchase orders are waiting for your decision.</p>
+    {% elif view == "mine" %}
+      <h2>No purchase orders yet</h2>
+      <p>Upload a PO PDF and we'll read it for you.</p>
+      <a class="btn btn-primary" href="/pos/new">{{ icon("upload", "sm") }} Upload a PO</a>
+    {% else %}
+      <h2>Nothing here yet</h2>
+      <p>Submitted purchase orders will appear here.</p>
+    {% endif %}
+  </div>
+  {% else %}
+  <div class="table-wrap">
+    <table class="t">
+      <thead><tr>
+        <th>PO number</th><th>Vendor</th><th>PO date</th><th class="num">Amount</th><th>Status</th><th>Raised by</th><th>Last updated</th>
+      </tr></thead>
+      <tbody>
+      {% for po in pos %}
+        <tr class="row-link" data-href="/pos/{{ po.id }}">
+          <td class="po-cell">
+            <a href="/pos/{{ po.id }}"><strong>{{ po.po_number or "No number yet" }}</strong></a>
+            <span>{{ po.line_items|length }} line item{{ "s" if po.line_items|length != 1 }}{% if po.pdf_filename %} · {{ po.pdf_filename }}{% endif %}</span>
+          </td>
+          <td>{{ po.vendor_name or "—" }}</td>
+          <td>{{ po.po_date|ddmmyyyy or "—" }}</td>
+          <td class="num"><strong>{{ po.document_total|inr or "—" }}</strong></td>
+          <td>{{ pill(po.status) }}</td>
+          <td><span class="who">{{ avatar(po.creator, "sm") }} {{ po.creator.username }}</span></td>
+          <td class="muted small">{{ po.updated_at|ist }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</div>
 {% endblock %}
